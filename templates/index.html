@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network Anomaly Detection Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <h1>Network Anomaly Detection Dashboard</h1>
+
+    <!-- Pie Chart -->
+    <canvas id="trafficChart" width="400" height="200"></canvas>
+
+    <script>
+        var trafficChart;
+
+        fetch('/data')
+            .then(response => response.json())
+            .then(data => {
+                var ctx = document.getElementById('trafficChart').getContext('2d');
+                trafficChart = new Chart(ctx, {
+                    type: 'pie',
+                    data: {
+                        labels: ['Normal Traffic', 'Anomalous Traffic'],
+                        datasets: [{
+                            label: 'Traffic Distribution',
+                            data: [data.normal_traffic, data.anomalous_traffic],
+                            backgroundColor: ['green', 'red'],
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: { position: 'top' },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(tooltipItem) {
+                                        return tooltipItem.label + ': ' + tooltipItem.raw + '%';
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            });
+
+        setInterval(() => {
+            fetch('/data')
+                .then(response => response.json())
+                .then(data => {
+                    if (trafficChart) {
+                        trafficChart.data.datasets[0].data = [data.normal_traffic, data.anomalous_traffic];
+                        trafficChart.update();
+                    }
+                });
+        }, 5000);
+    </script>
+
+    <!-- Line Chart for Real-Time Anomaly Trends -->
+    <h2>Traffic Flow Over Time</h2>
+    <canvas id="lineChart" width="600" height="250"></canvas>
+
+    <script>
+        const ctxLine = document.getElementById("lineChart").getContext("2d");
+        const lineChart = new Chart(ctxLine, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'Normal',
+                        data: [],
+                        borderColor: 'green',
+                        backgroundColor: 'lightgreen',
+                        fill: false
+                    },
+                    {
+                        label: 'Anomaly',
+                        data: [],
+                        borderColor: 'red',
+                        backgroundColor: 'pink',
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Time (HH:MM)' }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        title: { display: true, text: 'Packet Count' }
+                    }
+                }
+            }
+        });
+
+        function updateLineChart() {
+            fetch('/live_traffic_data')
+                .then(response => response.json())
+                .then(data => {
+                    lineChart.data.labels = data.labels;
+                    lineChart.data.datasets[0].data = data.normal;
+                    lineChart.data.datasets[1].data = data.anomaly;
+                    lineChart.update();
+                });
+        }
+
+        setInterval(updateLineChart, 5000);
+        updateLineChart();
+    </script>
+
+    <!-- Log Table -->
+    <h2>Live Anomaly Logs</h2>
+    <table id="logTable" border="1">
+        <thead>
+            <tr>
+                <th>Timestamp</th>
+                <th>Source IP</th>
+                <th>Destination IP</th>
+                <th>Protocol</th>
+                <th>Length</th>
+                <th>Prediction</th>
+            </tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+    </table>
+
+    <script>
+        function fetchLogs() {
+            fetch("/get_logs")
+                .then(response => response.json())
+                .then(data => {
+                    const logBody = document.getElementById("logBody");
+                    logBody.innerHTML = "";
+                    if (data.error) {
+                        logBody.innerHTML = `<tr><td colspan="6">${data.error}</td></tr>`;
+                    } else {
+                        data.forEach(row => {
+                            const tr = document.createElement("tr");
+                            tr.innerHTML = `
+                                <td>${row.Timestamp}</td>
+                                <td>${row["Source IP"]}</td>
+                                <td>${row["Destination IP"]}</td>
+                                <td>${row.Protocol}</td>
+                                <td>${row.Length}</td>
+                                <td style="color: ${row.Prediction === 'Anomaly' ? 'red' : 'green'}">${row.Prediction}</td>
+                            `;
+                            logBody.appendChild(tr);
+                        });
+                    }
+                });
+        }
+
+        setInterval(fetchLogs, 3000);
+        fetchLogs();
+    </script>
+</body>
+</html>
